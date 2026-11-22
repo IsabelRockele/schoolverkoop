@@ -31,7 +31,10 @@ const http = require('node:http');
       export async function savePrices(year,data) { localStorage.setItem('test_cloud_'+year,JSON.stringify(data)); return true; }
     `}));
     const errors=[]; page.on('pageerror',error => errors.push(error.message));
-    await page.goto(`http://127.0.0.1:${server.address().port}/excel.html`);
+    await page.goto(`http://127.0.0.1:${server.address().port}/school.html`);
+    await page.waitForURL('**/excel.html');
+    assert.equal(await page.locator('h1').innerText(),'Verkoop scholengroep');
+    assert.equal(await page.getByRole('link',{name:'Eigen verkooptool',exact:true}).getAttribute('href'),'eigen-verkoop.html');
     await page.waitForFunction(() => document.querySelector('#priceStatus').textContent.includes('geladen uit'));
     await page.waitForFunction(() => document.querySelector('#savedStatus').textContent.includes('nog geen Excel'));
     assert.equal(await page.locator('[data-key="kerstrozen_wit"][data-field="cost"]').inputValue(),'2.35');

@@ -24,9 +24,9 @@ toonWachtwoordKnop.addEventListener("click", () => {
 });
 
 function doelPagina() {
-  const toegestaan = new Set(["school.html", "winst.html", "excel.html"]);
+  const toegestaan = new Set(["school.html", "eigen-verkoop.html", "winst.html", "excel.html"]);
   const gevraagd = new URLSearchParams(location.search).get("terug");
-  return toegestaan.has(gevraagd) ? gevraagd : "school.html";
+  return toegestaan.has(gevraagd) ? gevraagd : "excel.html";
 }
 
 function toonMelding(tekst, fout = false) {

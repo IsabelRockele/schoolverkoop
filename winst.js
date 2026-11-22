@@ -276,7 +276,7 @@ function startWinstPagina() {
   const terugBtn = document.getElementById("terugNaarOverzicht");
   if (terugBtn) {
     terugBtn.addEventListener("click", () => {
-      window.location.href = "school.html";
+      window.location.href = "eigen-verkoop.html";
     });
   }
 
