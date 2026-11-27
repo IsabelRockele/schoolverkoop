@@ -18,6 +18,11 @@ const http = require('node:http');
   const browser = await chromium.launch({channel:'msedge',headless:true});
   try {
     const page = await browser.newPage({viewport:{width:1400,height:1000},acceptDownloads:true});
+    await page.route('**/excel-manual-cloud.mjs',route=>route.fulfill({contentType:'text/javascript',body:`
+      export async function loadManual(year){return JSON.parse(localStorage.getItem('test_manual_'+year)||'[]');}
+      export async function saveManual(year,order){const orders=await loadManual(year);if(!orders.some(o=>o.id===order.id))orders.push(order);localStorage.setItem('test_manual_'+year,JSON.stringify(orders));return orders;}
+      export async function setManualActive(year,id,active){const orders=(await loadManual(year)).map(o=>o.id===id?{...o,active}:o);localStorage.setItem('test_manual_'+year,JSON.stringify(orders));return orders;}
+    `}));
     await page.route('**/excel-workbook-cloud.mjs',route=>route.fulfill({contentType:'text/javascript',body:`
       export async function loadWorkbook(){const data=localStorage.getItem('test_workbook');return {signedIn:true,file:data ? {...JSON.parse(data),bytes:new Uint8Array(JSON.parse(data).bytes)} : null};}
       export async function saveWorkbook(file){if(localStorage.getItem('test_save_fail'))throw Error('Testverbinding verbroken');const data={...file,bytes:Array.from(new Uint8Array(file.bytes)),savedAt:new Date().toISOString(),cleaned:true};localStorage.setItem('test_workbook',JSON.stringify(data));return {signedIn:true,file:data};}
@@ -216,6 +221,28 @@ const http = require('node:http');
     assert.match(await page.locator('#fileSummary').innerText(),/45 bestellingen/);
     assert.equal(await page.locator('[data-key="kerstrozen_wit"][data-field="cost"]').inputValue(),'2.00');
     assert.equal(await page.locator('#mollieTotal').inputValue(),'0.00');
+    await page.locator('[data-tab="handmatig"]').click();
+    await page.locator('#manualAdd summary').click();
+    await page.locator('#manualBuyer').fill('Elke Cuyt');await page.locator('#manualStudent').fill('Niya De Rop');await page.locator('#manualGroup').fill('L4');
+    for(const key of ['kerstrozen_wit','kerstrozen_rood','truffels_500_donker','truffels_500_melk'])await page.locator('[data-manual-key="'+key+'"][data-manual-field="count"]').fill('1');
+    assert.match(await page.locator('#manualTotal').innerText(),/32,00/);
+    await page.locator('#manualSave').click();await page.waitForFunction(()=>document.querySelector('#manualStatus').textContent.includes('gedeeld bewaard'));
+    await page.locator('[data-tab="bestand"]').click();await page.locator('#file').setInputFiles(process.argv[3]);
+    await page.waitForFunction(()=>!document.querySelector('#review').hidden);await page.locator('#confirm').check();
+    await page.waitForFunction(()=>document.querySelector('#savedStatus').textContent.includes('Gedeeld bewaard'));
+    await page.reload();await page.waitForFunction(()=>document.querySelector('#savedStatus').textContent.includes('Laatste Excel geopend'));
+    assert.match(await page.locator('#fileSummary').innerText(),/27 bestellingen.*26 Excel \+ 1 handmatig/);
+    await page.locator('[data-tab="winst"]').click();await page.locator('#mollieTotal').fill('');
+    assert.match(await page.locator('#profit').innerText(),/26 ×.*10,14/);
+    await page.locator('[data-tab="klassen"]').click();await page.locator('#group').selectOption('L4');
+    const niya=page.locator('#classList tbody tr').filter({hasText:'Niya De Rop'});assert.equal(await niya.count(),1);assert.equal(await niya.locator('td').nth(10).innerText(),'4');
+    const classDownload=page.waitForEvent('download');await page.locator('#classPdf').click();await (await classDownload).saveAs(path.join(output,'L4-handmatig.pdf'));
+    await page.locator('#studentSheetsTab').click();await page.locator('#student').selectOption({label:'Niya De Rop'});
+    const niyaDownload=page.waitForEvent('download');await page.locator('#studentPdf').click();await (await niyaDownload).saveAs(path.join(output,'Niya-handmatig.pdf'));
+    await page.locator('[data-tab="handmatig"]').click();await page.locator('[data-manual-toggle]').click();
+    await page.waitForFunction(()=>document.querySelector('#manualStatus').textContent.includes('Status gedeeld bewaard'));
+    assert.match(await page.locator('#fileSummary').innerText(),/26 bestellingen/);
+    await page.locator('[data-manual-toggle]').click();await page.waitForFunction(()=>document.querySelector('#fileSummary').textContent.includes('27 bestellingen'));
     assert.deepEqual(errors,[]);
     console.log('Browser checks passed: tabs, existing prices, saving per year, reload, retained prices on reimport, totals, four PDFs, AKB and mobile layout. Shared storage mocked.');
   } finally { await browser.close(); server.close(); }

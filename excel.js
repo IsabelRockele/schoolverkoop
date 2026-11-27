@@ -1,3 +1,4 @@
+import {manualOrder,combineOrders,mollieOrderCount,suggestedPrices,orderSignature} from './excel-manual.mjs';
 import { createStudentPdf } from './excel-student-pdf.mjs?v=20261118-compact';
 import { PRODUCTS, readOrders, summarize, money, quantity, columnName } from './excel-import.mjs';
 import { priceYear, decodePrices, encodePrices, cachedPrices, cachePrices } from './excel-prices.mjs?v=20261118-eenvoudig';
@@ -11,6 +12,7 @@ const table = (headers, rows) => `<table><thead><tr>${headers.map(h => `<th>${es
 let workbook, result, filename = '', settings = {}, summary, costs, loadVersion = 0;
 let activeYear = '2026', priceRevision = 0, pricesDirty = false, priceRequest = 0;
 let validPrices = false;
+let excelOrders=[], manualOrders=[], manualReady=false, manualRequest=0, pendingManualId=null;
 function showSaveStatus(kind,title,message) {
   const status=$('savedStatus');
   status.dataset.state=kind;
@@ -48,7 +50,7 @@ function enableReports(enabled) {
 }
 function reset() {
   workbookBytes=null;savedSelection='';$('retrySave').hidden=true;
-  workbook = result = summary = null;
+  workbook = result = summary = null;excelOrders=[];
   filename = '';
   $('sheet').replaceChildren(); $('sheet').disabled = true;
   $('review').hidden = true;
@@ -85,21 +87,22 @@ function parseSheet() {
   $('confirm').checked = false; enableReports(false); showPanel('bestand');
   const sheet = workbook.Sheets[$('sheet').value];
   const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', blankrows: true, raw: true });
-  result = readOrders(rows);
+  result = readOrders(rows);excelOrders=result.orders;
   // WPForms exports are values. Never trust cached totals in formula cells.
   if (Object.values(sheet).some(cell => cell && typeof cell === 'object' && cell.f)) result.errors.push('Dit werkblad bevat formules. Gebruik de oorspronkelijke WPForms-export met vaste waarden.');
   showSaveStatus(result.errors.length ? 'error' : 'pending',result.errors.length ? 'Excel niet bewaard' : 'Excel nog niet bewaard',result.errors.length ? 'Deze upload bevat fouten. De vorige bewaarde Excel blijft behouden.' : 'Controleer de import en vink de controle aan om deze Excel te bewaren.');
   $('review').hidden = false;
-  $('confirm').disabled = result.errors.length > 0;
+  $('confirm').disabled = result.errors.length > 0 || !manualReady;
   $('status').textContent = `${filename} · ${$('sheet').value} · ${rows.slice(1).filter(row => row.some(v => String(v).trim())).length} rijen · ${result.orders.length} gecontroleerde bestellingen.`;
   $('fileSummary').textContent = `${result.orders.length} bestellingen · ${filename}`;
   $('issues').innerHTML = (result.errors.length ? `<div class="error"><strong>Import geblokkeerd. Corrigeer deze punten in Excel en lees het bestand opnieuw in.</strong><ul>${result.errors.map(e => `<li>${escape(e)}</li>`).join('')}</ul></div>` : '') + (result.warnings.length ? `<div class="warning"><strong>Controle nodig</strong><ul>${result.warnings.map(e => `<li>${escape(e)}</li>`).join('')}</ul></div>` : '');
   $('mapping').innerHTML = table(['Product', 'Stukprijs: Waarde', 'Aantal: Hoeveelheid'], result.mapping.map(p => [p.label, p.priceColumn == null ? 'Ontbreekt' : columnName(p.priceColumn), p.quantityColumn == null ? 'Ontbreekt' : columnName(p.quantityColumn)]));
   $('preview').innerHTML = table(['Excelrij', 'Leerling', 'Klas', 'Producten: aantal × stukprijs', 'Gift', 'Totaal (gecontroleerd)'], result.orders.map(order => [order.row, order.student, order.group, order.items.filter(i => i.count).map(i => `${PRODUCTS.find(p => p.key === i.key).label}: ${i.count} × ${euro(i.price)}`).join('; '), euro(order.gift), euro(order.total)]));
+  syncManualOrders();renderManualForm();
 }
 $('confirm').onchange = () => acceptImport(true);
 function acceptImport(save) {
-  enableReports($('confirm').checked && !result.errors.length);
+  enableReports($('confirm').checked && !result.errors.length && manualReady);
   if ($('reports').hidden) return;
   const groups = [...new Set([...result.orders.map(o => o.group), 'AKB'])].sort((a,b) => a.localeCompare(b, 'nl', {numeric:true}));
   $('group').replaceChildren(...groups.map(group => new Option(group, group)));
@@ -110,7 +113,7 @@ function acceptImport(save) {
 }
 function fileBusy(busy) {
   savingWorkbook=busy;
-  for(const id of ['file','sheet','clear','restoreSaved','confirm','retrySave'])$(id).disabled=busy || (id==='sheet' && !workbook) || (id==='confirm' && !!result?.errors.length);
+  for(const id of ['file','sheet','clear','restoreSaved','confirm','retrySave'])$(id).disabled=busy || (id==='sheet' && !workbook) || (id==='confirm' && (!!result?.errors.length || !manualReady));
 }
 async function saveCurrentWorkbook() {
   if(savingWorkbook || !workbookBytes || !result || result.errors.length || !$('confirm').checked)return;
@@ -156,6 +159,69 @@ async function restoreWorkbook(automatic=false) {
 }
 $('retrySave').onclick=saveCurrentWorkbook;
 $('restoreSaved').onclick=()=>restoreWorkbook();
+function syncManualOrders(){
+  renderManualList();
+  if(!result)return;
+  result.orders=combineOrders(excelOrders,manualOrders);
+  const count=manualOrders.filter(o=>o.active!==false).length;
+  $('fileSummary').textContent=`${result.orders.length} bestellingen${count?` (${excelOrders.length} Excel + ${count} handmatig)`:''} · ${filename}`;
+  const selected=$('group').value,groups=[...new Set([...result.orders.map(o=>o.group),'AKB'])].sort((a,b)=>a.localeCompare(b,'nl',{numeric:true}));
+  for(const id of ['group','studentGroup'])$(id).replaceChildren(...groups.map(g=>new Option(g,g)));
+  $('group').value=groups.includes(selected)?selected:groups.find(g=>result.orders.some(o=>o.group===g))||'AKB';
+  $('manualGroups').replaceChildren(...groups.map(g=>new Option(g,g)));
+  $('confirm').disabled=!!result.errors.length||!manualReady;
+  enableReports($('confirm').checked&&!result.errors.length&&manualReady);
+  if(!$('reports').hidden){refresh();renderClass();}
+}
+async function loadManualYear(){
+  const request=++manualRequest,year=activeYear;
+  manualReady=false;manualOrders=[];enableReports(false);
+  $('manualNotice').hidden=false;$('manualNotice').textContent='Handmatige bestellingen ophalen…';
+  try{
+    const cloud=await timeout(import('./excel-manual-cloud.mjs'));
+    const orders=await timeout(cloud.loadManual(year));
+    if(request!==manualRequest||year!==activeYear)return;
+    manualOrders=orders;manualReady=true;$('manualStatus').textContent='Handmatige bestellingen gedeeld geladen.';
+  }catch(error){if(request!==manualRequest)return;$('manualStatus').textContent=error.message;$('manualNotice').textContent='Overzichten geblokkeerd: handmatige bestellingen niet opgehaald. Meld je aan en kies bij Handmatig ‘Opnieuw ophalen’.';}
+  syncManualOrders();renderManualForm();
+}
+function renderManualList(){
+  const active=manualOrders.filter(o=>o.active!==false);
+  if(manualReady){$('manualNotice').hidden=!active.length;$('manualNotice').textContent=`Inclusief ${active.length} handmatige bestelling(en) voor ${activeYear}. Zie Handmatig voor de aanvullingen op de leveranciersbestelling.`;}
+  $('manualList').innerHTML=manualOrders.length?`<table><thead><tr><th>Leerling / klas</th><th>Koper</th><th>Producten</th><th>Totaal</th><th>Status</th></tr></thead><tbody>${manualOrders.map(o=>{
+    const duplicate=excelOrders.some(e=>orderSignature(e)===orderSignature(o));
+    return `<tr><td>${escape(o.student)}<br>${escape(o.group)}</td><td>${escape(o.buyer)}</td><td>${o.items.filter(i=>i.count).map(i=>`${i.count} × ${escape(PRODUCTS.find(p=>p.key===i.key).label)}`).join('<br>')}</td><td>${escape(euro(o.total))}</td><td>${o.active===false?'Telt niet mee':'Handmatige aanvulling'}${duplicate&&o.active!==false?'<p class="warning">Lijkt ook in Excel te staan. Controleer dit om dubbeltelling te vermijden.</p>':''}<button type="button" data-manual-toggle="${escape(o.id)}">${o.active===false?'Opnieuw meetellen':'Niet meer meetellen'}</button></td></tr>`;
+  }).join('')}</tbody></table>`:'<p>Nog geen handmatige bestellingen voor dit jaar.</p>';
+}
+function renderManualForm(){
+  const prices=suggestedPrices(excelOrders);
+  $('manualProducts').innerHTML=`<table><thead><tr><th>Product</th><th>Aantal</th><th>Verkoopprijs/stuk (€)</th></tr></thead><tbody>${PRODUCTS.map(p=>`<tr><td>${escape(p.label)}</td><td><input aria-label="Aantal ${escape(p.label)}" data-manual-key="${p.key}" data-manual-field="count" type="number" min="0" max="10000" step="1" value="0"></td><td><input aria-label="Verkoopprijs ${escape(p.label)}" data-manual-key="${p.key}" data-manual-field="price" inputmode="decimal" value="${prices[p.key]==null?'':(prices[p.key]/100).toFixed(2)}" placeholder="Invullen"></td></tr>`).join('')}</tbody></table>`;
+  $('manualSave').disabled=!manualReady||!excelOrders.length;pendingManualId=null;
+  $('manualTotal').textContent=excelOrders.length?'Vul aantallen in om het totaal te berekenen.':'Open eerst de Excel om de verkoopprijzen over te nemen.';
+}
+function readManualForm(){return manualOrder({id:pendingManualId||(pendingManualId=crypto.randomUUID()),student:$('manualStudent').value,buyer:$('manualBuyer').value,group:$('manualGroup').value,gift:$('manualGift').value,mollie:$('manualMollie').checked,items:PRODUCTS.map(p=>({key:p.key,count:document.querySelector(`[data-manual-key="${p.key}"][data-manual-field=count]`).value,price:document.querySelector(`[data-manual-key="${p.key}"][data-manual-field=price]`).value}))});}
+$('manualForm').oninput=()=>{pendingManualId=null;try{$('manualTotal').textContent=`Totaal bestelling: ${euro(readManualForm().total)}`;}catch{$('manualTotal').textContent='Vul de namen, klas en productaantallen in. Controleer ook de verkoopprijzen.';}};
+$('manualForm').onsubmit=async event=>{
+  event.preventDefault();const year=activeYear;
+  try{
+    if(!manualReady)throw Error('Haal eerst de handmatige bestellingen op.');
+    const order=readManualForm();$('manualSave').disabled=true;
+    if(excelOrders.some(o=>orderSignature(o)===orderSignature(order)))throw Error('Deze bestelling staat al in de Excel. Niet nogmaals toevoegen.');
+    $('manualStatus').textContent='Bestelling bewaren…';
+    const cloud=await import('./excel-manual-cloud.mjs');const saved=await cloud.saveManual(year,order);
+    if(activeYear!==year)return;
+    manualOrders=saved;syncManualOrders();$('manualForm').reset();renderManualForm();
+    $('manualStatus').textContent=`✓ Bestelling voor ${order.student} (${order.group}) gedeeld bewaard. Klaslijst, leerlingblad en berekeningen zijn bijgewerkt.`;
+  }catch(error){$('manualStatus').textContent=`Niet toegevoegd: ${error.message}`;}
+  finally{$('manualSave').disabled=!manualReady||!excelOrders.length;}
+};
+$('reloadManual').onclick=loadManualYear;
+$('manualList').onclick=async event=>{
+  const button=event.target.closest('[data-manual-toggle]');if(!button)return;button.disabled=true;
+  const year=activeYear,order=manualOrders.find(o=>o.id===button.dataset.manualToggle);
+  try{const cloud=await import('./excel-manual-cloud.mjs');const saved=await cloud.setManualActive(year,order.id,order.active===false);if(year!==activeYear)return;manualOrders=saved;syncManualOrders();$('manualStatus').textContent='Status gedeeld bewaard. Alle overzichten zijn bijgewerkt.';}
+  catch(error){$('manualStatus').textContent=error.message;button.disabled=false;}
+};
 function renderSettings() {
   $('settings').innerHTML = `<table><thead><tr><th>Product</th><th>Inkoop per stuk / klein doosje (€)</th><th>Stuks per grote doos</th></tr></thead><tbody>${PRODUCTS.map(p => `<tr><td>${escape(p.label)}</td><td><input aria-label="Inkoop ${escape(p.label)}" data-key="${p.key}" data-field="cost" inputmode="decimal" placeholder="Nog invullen" value="${settings[p.key]?.cost == null ? '' : (settings[p.key].cost / 100).toFixed(2)}"></td><td><input aria-label="Doosinhoud ${escape(p.label)}" data-key="${p.key}" data-field="pack" type="number" min="1" step="1" value="${settings[p.key]?.pack ?? p.pack}" ${p.supplier === 'Kerstrozen' ? 'disabled' : ''}></td></tr>`).join('')}</tbody></table>`;
 }
@@ -187,6 +253,7 @@ async function loadYear() {
   catch (e) { $('priceStatus').textContent = e.message; return; }
   const request = ++priceRequest, revision = priceRevision;
   activeYear = year;
+  await loadManualYear();
   $('yearSummary').textContent = `Verkoopjaar ${year}`;
   let source = 'Nog geen inkoopprijzen voor dit jaar', pending = false;
   try {
@@ -257,14 +324,14 @@ function refresh() {
     }
     const total=costs.mollieTotal, rate=39, mode=total==null ? 'estimate' : 'total';
     costs.mollieSettings={mode,total,rate};
-    costs.mollie=total ?? (result ? rate*result.orders.length : null);
+    costs.mollie=total ?? (result ? rate*mollieOrderCount(result.orders) : null);
     $('profitError').hidden=true;
     validPrices = true;
-    if (!result || result.errors.length || !$('confirm').checked) return;
+    if (!result || result.errors.length || !$('confirm').checked || !manualReady) return;
     summary = summarize(result.orders, settings);
     const details = profitDetails(summary,costs), profit = details.value;
-    const note=[mode==='estimate' ? `Met geschatte Mollie-kosten: ${result.orders.length} × € 0,39 = ${euro(costs.mollie)}.` : `Mollie-factuur: ${euro(costs.mollie)}.`, costs.transport==null ? 'Zonder transportkosten (nog niet ingevuld).' : `Transport: ${euro(costs.transport)}.`, details.excluded.some(v => v.startsWith('inkoop ')) ? `Zonder ontbrekende inkoopprijzen: ${details.excluded.filter(v => v.startsWith('inkoop ')).map(v => v.slice(7)).join(', ')}.` : ''].filter(Boolean).join(' ');
-    $('metrics').innerHTML = [['Bestellingen', result.orders.length], ['Omzet volgens Excel', euro(summary.revenue)], ['Waarvan giften', euro(summary.gifts)], ['Verkochte stuks', summary.products.reduce((s,p) => s + p.sold, 0)]].map(([label, value]) => `<div class="metric">${escape(label)}<strong>${escape(value)}</strong></div>`).join('')+`<div class="metric profit-metric" id="profit" aria-live="polite"><span>${details.provisional ? 'Voorlopige' : 'Berekende'} winst</span><strong>${escape(euro(profit))}</strong><small>${escape(note)}</small></div>`;
+    const note=[mode==='estimate' ? `Met geschatte Mollie-kosten: ${mollieOrderCount(result.orders)} × € 0,39 = ${euro(costs.mollie)}.` : `Mollie-factuur: ${euro(costs.mollie)}.`, costs.transport==null ? 'Zonder transportkosten (nog niet ingevuld).' : `Transport: ${euro(costs.transport)}.`, details.excluded.some(v => v.startsWith('inkoop ')) ? `Zonder ontbrekende inkoopprijzen: ${details.excluded.filter(v => v.startsWith('inkoop ')).map(v => v.slice(7)).join(', ')}.` : ''].filter(Boolean).join(' ');
+    $('metrics').innerHTML = [['Bestellingen', result.orders.length], [manualOrders.some(o=>o.active!==false)?'Omzet incl. handmatig':'Omzet volgens Excel', euro(summary.revenue)], ['Waarvan giften', euro(summary.gifts)], ['Verkochte stuks', summary.products.reduce((s,p) => s + p.sold, 0)]].map(([label, value]) => `<div class="metric">${escape(label)}<strong>${escape(value)}</strong></div>`).join('')+`<div class="metric profit-metric" id="profit" aria-live="polite"><span>${details.provisional ? 'Voorlopige' : 'Berekende'} winst</span><strong>${escape(euro(profit))}</strong><small>${escape(note)}</small></div>`;
     renderSupplier();
     $('profitProducts').innerHTML = table(['Product','Verkocht','Besteld','Omzet','Inkoop','Marge'],summary.products.map(p => [p.label,p.sold,p.ordered,euro(p.revenue),euro(p.cost),p.cost == null ? 'Nog in te vullen' : euro(p.revenue-p.cost)]));
     document.querySelectorAll('[data-pdf]').forEach(button => button.disabled = button.dataset.pdf === 'winst' && profit == null);
@@ -368,7 +435,7 @@ document.querySelectorAll('[data-pdf]').forEach(button => button.onclick = async
   if (supplier === 'winst') {
     const profit = profitValue(); if (profit == null) return;
     const details = profitDetails(summary,costs);
-    pdfReport([{ title:details.provisional ? 'Voorlopige winstberekening schoolverkoop' : 'Winstberekening schoolverkoop', note:`${details.provisional ? 'Voorlopige' : 'Berekende'} winst: ${euro(profit)}${details.suffix}.\nAlle bestellingen uit Excel, betaalstatus onbekend. Omzet ${euro(summary.revenue)} (waarvan gift ${euro(summary.gifts)}). Bekende inkoop inclusief overschot ${euro(details.knownCost)}. Mollie ${euro(costs.mollie)}${costs.mollieSettings.mode==='estimate' ? ` (schatting: ${result.orders.length} bestellingen x EUR 0,39)` : ' (factuur)'}. Transport ${euro(costs.transport)}.`, headers:['Product','Verkocht','Besteld','Omzet','Inkoop','Marge voor overige kosten'], rows:summary.products.map(p => [p.label,p.sold,p.ordered,euro(p.revenue),euro(p.cost),`${euro(p.revenue-(p.cost ?? 0))}${p.cost == null ? ' (zonder inkoop)' : ''}`]) }], 'winstberekening.pdf');
+    pdfReport([{ title:details.provisional ? 'Voorlopige winstberekening schoolverkoop' : 'Winstberekening schoolverkoop', note:`${details.provisional ? 'Voorlopige' : 'Berekende'} winst: ${euro(profit)}${details.suffix}.\nExcel en actieve handmatige bestellingen, betaalstatus niet geverifieerd. Omzet ${euro(summary.revenue)} (waarvan gift ${euro(summary.gifts)}). Bekende inkoop inclusief overschot ${euro(details.knownCost)}. Mollie ${euro(costs.mollie)}${costs.mollieSettings.mode==='estimate' ? ` (schatting: ${mollieOrderCount(result.orders)} Mollie-bestellingen x EUR 0,39)` : ' (factuur)'}. Transport ${euro(costs.transport)}.`, headers:['Product','Verkocht','Besteld','Omzet','Inkoop','Marge voor overige kosten'], rows:summary.products.map(p => [p.label,p.sold,p.ordered,euro(p.revenue),euro(p.cost),`${euro(p.revenue-(p.cost ?? 0))}${p.cost == null ? ' (zonder inkoop)' : ''}`]) }], 'winstberekening.pdf');
   } else {
     button.disabled=true;
     try { await downloadSupplierPdf(summary,supplier,activeYear); }

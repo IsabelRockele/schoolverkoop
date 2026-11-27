@@ -13,10 +13,12 @@
       <button data-tab="leveranciers" data-needs-orders disabled aria-pressed="false">Leveranciers</button>
       <button data-tab="winst" data-needs-orders disabled aria-pressed="false">Winst</button>
       <button data-tab="klassen" data-needs-orders disabled aria-pressed="false">Klassen + AKB</button>
+      <button data-tab="handmatig" aria-pressed="false">Handmatig</button>
       <button data-tab="prijzen" aria-pressed="false">Prijzen per jaar</button>
     </nav>
     <div class="context-bar"><span id="fileSummary">Nog geen bestand</span><strong id="yearSummary">Verkoopjaar 2026</strong></div>
     <div id="savedStatus" class="save-status" data-state="pending" role="status" aria-live="polite" aria-atomic="true"><strong>Laatste Excel controleren…</strong><span>De bewaarmelding verschijnt hier.</span></div>
+    <p id="manualNotice" class="hint" role="status" hidden></p>
     <div data-panel="bestand">
       <section class="card">
         <h2>Verkoopbestand openen</h2>
@@ -68,6 +70,21 @@
         <p id="zipStatus" class="hint" role="status" aria-live="polite"></p>
       </section>
     </section>
+    <section class="card" data-panel="handmatig" hidden>
+      <div class="panel-heading"><h2>Handmatige bestellingen</h2><button id="reloadManual">Opnieuw ophalen</button></div>
+      <p class="hint">Apart bewaard per verkoopjaar, ook na een nieuwe Excel-upload. Alle actieve toevoegingen tellen mee in leveranciers, winst, klaslijsten en leerlingbladen. Controleer of de leverancier deze aanvullingen al heeft ontvangen.</p>
+      <p id="manualStatus" role="status"></p>
+      <div id="manualList" class="scroll"></div>
+      <details id="manualAdd"><summary>Handmatige bestelling toevoegen</summary>
+        <form id="manualForm">
+          <div class="controls"><label>Koper<input id="manualBuyer" required maxlength="160"></label><label>Leerling<input id="manualStudent" required maxlength="160"></label><label>Klas of AKB<input id="manualGroup" required maxlength="80" list="manualGroups"></label><datalist id="manualGroups"></datalist></div>
+          <div id="manualProducts" class="scroll"></div>
+          <div class="controls"><label>Gift (€)<input id="manualGift" inputmode="decimal" value="0"></label><label class="confirm"><input id="manualMollie" type="checkbox">Via Mollie betaald (meetellen bij schatting)</label></div>
+          <p id="manualTotal"></p><button id="manualSave" type="submit">Bestelling toevoegen en bewaren</button>
+          <p class="hint">Verkoopprijzen komen uit de Excel. Controleer ze vóór bewaren. Zonder vinkje rekenen we voor deze handmatige bestelling geen geschatte Mollie-kosten.</p>
+        </form>
+      </details>
+    </section>
     <section class="card" data-panel="prijzen" hidden>
       <div class="panel-heading"><h2>Inkoopprijzen per verkoopjaar</h2><button id="savePrices">Prijzen en kosten bewaren</button></div>
       <div class="controls"><label>Verkoopjaar <input id="priceYear" type="number" min="2020" max="2100" value="2026"></label><button id="loadPrices" class="secondary">Jaar laden</button><a id="priceLogin" href="login.html?terug=excel.html" hidden>Aanmelden voor gedeelde prijzen</a></div>
@@ -78,6 +95,6 @@
   </main>
   <script src="vendor/xlsx.full.min.js"></script>
   <script src="vendor/jspdf.umd.min.js"></script>
-  <script type="module" src="excel.js?v=20261118-bewaarmelding"></script>
+  <script type="module" src="excel.js?v=20261127-handmatig"></script>
 </body>
 </html>
