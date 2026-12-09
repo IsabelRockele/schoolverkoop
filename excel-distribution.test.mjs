@@ -18,6 +18,26 @@ test('empty class has zero totals for all nine variants', () => {
   assert.deepEqual(students,[]); const totals=deliveryTotals(students);
   assert.equal(Object.keys(totals.counts).length,9); assert.equal(totals.total,0);
 });
+
+test('empty and emoji-only names show buyer without merging unrelated orders', () => {
+  const rows=['', '😀', '❤️', '👩‍🏫', '👍🏽', '  '].map((name,i)=>({...order(i+2,name,'AKB'),buyer:'An Peeters'}));
+  rows.push({...order(8,'An Peeters','AKB'),buyer:'Other buyer'});
+  const students=studentsFor(rows,'AKB');
+  assert.equal(students.length,7);
+  assert.equal(students.filter(s=>s.name==='An Peeters (koper)').length,6);
+  assert.equal(students.find(s=>s.name==='An Peeters').orderCount,1);
+  assert.equal(deliveryTotals(students).total,21);
+  assert.equal(studentsFor([{...order(9,'😀','AKB'),buyer:''}])[0].name,'Naam ontbreekt (Excelrij 9)');
+});
+
+test('real pupil names retain combined totals and hide their different buyers', () => {
+  const rows=[{...order(2,'Niya De Rop','L4',2),buyer:'Elke Cuyt'}, {...order(3,'de rop niya','L4',3),buyer:'Andere koper'}];
+  const students=studentsFor(rows,'L4');
+  assert.equal(students.length,1);
+  assert.equal(students[0].name,'Niya De Rop');
+  assert.equal(students[0].total,9);
+  assert.equal(studentsFor([order(4,'Zoë 😊','L4')])[0].name,'Zoë 😊');
+});
 test('reversed full name combines buyers in one pupil, within the same class only', () => {
   const rows=[order(2,'Symons Yliana','L3'),order(3,'Yliana symons','L3'),order(4,'Yliana Symons','L4'),order(5,'Yliana Simons','L3')];
   const students=studentsFor(rows,'L3');

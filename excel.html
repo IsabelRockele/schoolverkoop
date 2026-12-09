@@ -59,7 +59,7 @@
         </div>
         <div id="classListsPanel" role="tabpanel" aria-labelledby="classListsTab">
           <div class="controls"><label>Klas of AKB <select id="group"></select></label><button id="classPdf">PDF geselecteerde klas</button><button id="allClassesPdf">PDF alle klassen + AKB</button><button id="classesZip">ZIP klasoverzichten</button></div>
-          <p class="hint">Eén regel per leerling. Dezelfde naam binnen dezelfde klas wordt samengevoegd, ook bij omgekeerde naamvolgorde of andere hoofdletters. Verschillende spellingen blijven apart. De ZIP bevat een aparte klaslijst-PDF per klas met bestellingen.</p>
+          <p class="hint">Eén regel per leerling. Dezelfde naam binnen dezelfde klas wordt samengevoegd, ook bij omgekeerde naamvolgorde of andere hoofdletters. Verschillende spellingen blijven apart. Ontbreekt de leerlingnaam of staat er alleen een emoji, dan tonen we de naam van de koper met de vermelding (koper). De ZIP bevat een aparte klaslijst-PDF per klas met bestellingen.</p>
           <div id="classList" class="scroll"></div>
         </div>
         <div id="studentSheetsPanel" role="tabpanel" aria-labelledby="studentSheetsTab" hidden>
@@ -95,6 +95,6 @@
   </main>
   <script src="vendor/xlsx.full.min.js"></script>
   <script src="vendor/jspdf.umd.min.js"></script>
-  <script type="module" src="excel.js?v=20261127-status"></script>
+  <script type="module" src="excel.js?v=20261209-koper"></script>
 </body>
 </html>

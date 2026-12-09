@@ -194,6 +194,11 @@ const http = require('node:http');
     const rows = XLSX.utils.sheet_to_json(source.Sheets[source.SheetNames[0]],{header:1,defval:''});
     const nameCol = rows[0].indexOf('Naam van de leerling'), classCol = rows[0].indexOf('Klas van de leerling');
     const stressRows = [rows[0],...Array.from({length:45},(_,i) => {const row=[...rows[1]];row[nameCol]=`Leerling ${String(i+1).padStart(2,'0')}`;row[classCol]='TESTKLAS';return row;})];
+    for (const [index,name] of [[1,''],[2,'👩‍🏫']]) {
+      stressRows[index][nameCol]=name;
+      stressRows[index][rows[0].indexOf('Naam: Voornaam')]='Testkoper';
+      stressRows[index][rows[0].indexOf('Naam: Achternaam')]='Zonder leerling';
+    }
     const stressBook = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(stressBook,XLSX.utils.aoa_to_sheet(stressRows),'Test');
     await page.locator('#file').setInputFiles({name:'paginatest.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:Buffer.from(XLSX.write(stressBook,{type:'buffer',bookType:'xlsx'}))});
     await page.waitForFunction(() => document.querySelector('#status').textContent.includes('45 gecontroleerde'));
@@ -209,6 +214,9 @@ const http = require('node:http');
     await page.waitForFunction(()=>document.querySelector('#savedStatus').textContent.includes('Gedeeld bewaard'));
     await page.locator('[data-tab="klassen"]').click();
     await page.locator('#group').selectOption('TESTKLAS');
+    assert.equal(await page.locator('#classList tbody tr').count(),45);
+    assert.equal(await page.locator('#classList tbody tr').filter({hasText:'Testkoper Zonder leerling (koper)'}).count(),2);
+    assert.equal(await page.locator('#classList').getByText('Leerling 03',{exact:true}).count(),1);
     const paginationDownload=page.waitForEvent('download'); await page.locator('#classPdf').click();
     await (await paginationDownload).saveAs(path.join(output,'klas-paginatest.pdf'));
     await page.locator('[data-tab="bestand"]').click();

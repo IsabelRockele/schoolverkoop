@@ -14,10 +14,14 @@ export function studentsFor(orders, group) {
   const students = new Map();
   for (const order of orders) {
     if (group != null && order.group !== group) continue;
-    const name = String(order.student ?? '').trim().replace(/\s+/g,' ');
+    const enteredName = String(order.student ?? '').trim().replace(/\s+/g,' ');
+    // Emoji-only or empty entries do not identify a pupil. Keep these orders
+    // separate, even when a buyer happens to share a real pupil's name.
+    const name = /\p{L}/u.test(enteredName) ? enteredName : '';
+    const buyer = String(order.buyer ?? '').trim().replace(/\s+/g,' ');
     // Missing names cannot be assumed to belong to the same child.
     const id = JSON.stringify([order.group, name ? 'named' : 'missing', name ? nameKey(name) : order.row]);
-    if (!students.has(id)) students.set(id,{id,name:name || `Naam ontbreekt (Excelrij ${order.row})`,group:order.group,counts:Object.fromEntries(PRODUCTS.map(p => [p.key,0])),orderCount:0,orders:[]});
+    if (!students.has(id)) students.set(id,{id,name:name || (buyer ? `${buyer} (koper)` : `Naam ontbreekt (Excelrij ${order.row})`),group:order.group,counts:Object.fromEntries(PRODUCTS.map(p => [p.key,0])),orderCount:0,orders:[]});
     const student = students.get(id);
     student.orderCount++;
     student.orders.push(order);
