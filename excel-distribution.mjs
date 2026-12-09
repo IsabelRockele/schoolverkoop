@@ -17,7 +17,8 @@ export function studentsFor(orders, group) {
     const enteredName = String(order.student ?? '').trim().replace(/\s+/g,' ');
     // Emoji-only or empty entries do not identify a pupil. Keep these orders
     // separate, even when a buyer happens to share a real pupil's name.
-    const name = /\p{L}/u.test(enteredName) ? enteredName : '';
+    const genericName = /^leerkracht(?:\s+akb)?$/u.test(normalize(enteredName));
+    const name = /\p{L}/u.test(enteredName) && !genericName ? enteredName : '';
     const buyer = String(order.buyer ?? '').trim().replace(/\s+/g,' ');
     // Missing names cannot be assumed to belong to the same child.
     const id = JSON.stringify([order.group, name ? 'named' : 'missing', name ? nameKey(name) : order.row]);

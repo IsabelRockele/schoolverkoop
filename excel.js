@@ -2,7 +2,7 @@ import {manualOrder,combineOrders,mollieOrderCount,suggestedPrices,orderSignatur
 import { createStudentPdf } from './excel-student-pdf.mjs?v=20261118-compact';
 import { PRODUCTS, readOrders, summarize, money, quantity, columnName } from './excel-import.mjs';
 import { priceYear, decodePrices, encodePrices, cachedPrices, cachePrices } from './excel-prices.mjs?v=20261118-eenvoudig';
-import { DELIVERY_GROUPS, DELIVERY_KEYS, studentsFor, deliveryTotals } from './excel-distribution.mjs?v=20261209-koper';
+import { DELIVERY_GROUPS, DELIVERY_KEYS, studentsFor, deliveryTotals } from './excel-distribution.mjs?v=20261209-leerkracht';
 import { profitDetails } from './excel-profit.mjs?v=20261118-eenvoudig';
 import { supplierSections, supplierTotal, supplierRows as supplierTableRows, supplierTotalRow, SUPPLIER_HEADERS, downloadSupplierPdf } from './excel-suppliers.mjs';
 const $ = id => document.getElementById(id);
@@ -443,7 +443,7 @@ document.querySelectorAll('[data-pdf]').forEach(button => button.onclick = async
     finally { button.disabled=false; }
   }
 });
-function classSection(group) { return { title:`Uitdeellijst - ${group}`, classroom:true, note:'Aantallen per leerling. Bestellingen met dezelfde leerlingnaam binnen deze klas zijn samengevoegd. Bij een ontbrekende leerlingnaam of alleen een emoji staat de koper vermeld. Vink af bij het meegeven.', ...classData(group) }; }
+function classSection(group) { return { title:`Uitdeellijst - ${group}`, classroom:true, note:'Aantallen per leerling. Bestellingen met dezelfde leerlingnaam binnen deze klas zijn samengevoegd. Bij een ontbrekende naam, emoji of algemene aanduiding zoals Leerkracht akb staat de koper vermeld. Vink af bij het meegeven.', ...classData(group) }; }
 $('classPdf').onclick = () => pdfReport([classSection($('group').value)], `klas_${$('group').value.replace(/[^a-z0-9]/gi,'_')}.pdf`);
 $('allClassesPdf').onclick = () => pdfReport([...$('group').options].map(o => classSection(o.value)).map(section => section.rows.length ? section : {...section, rows:[section.headers.map((_,i) => i === 0 ? 'Geen bestellingen' : '')]}), 'alle_klassen_en_AKB.pdf');
 function studentSheets(students, name) {

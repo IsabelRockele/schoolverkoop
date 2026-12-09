@@ -13,6 +13,19 @@ test('different spellings and unnamed pupils remain separate; classes remain sep
   const students=studentsFor([order(2,'Anna','K1'),order(3,'Ana','K1'),order(4,'','K1'),order(5,'','K1'),order(6,'Anna','K2')]);
   assert.equal(students.length,5); assert.equal(deliveryTotals(students).total,15);
 });
+test('generic teacher entries show each buyer; actual teacher names remain intact', () => {
+  const rows=[
+    {...order(2,'Leerkracht akb','AKB'),buyer:'An Peeters'},
+    {...order(3,' LEERKRACHT  AKB ','AKB'),buyer:'Els Janssens'},
+    {...order(4,'Leerkracht','AKB'),buyer:'Lieve Jacobs'},
+    {...order(5,'Leerkracht An Peeters','AKB'),buyer:'Andere koper'}
+  ];
+  const students=studentsFor(rows,'AKB');
+  assert.equal(students.length,4);
+  assert.deepEqual(students.map(s=>s.name).sort(),['An Peeters (koper)','Els Janssens (koper)','Lieve Jacobs (koper)','Leerkracht An Peeters'].sort());
+  assert.equal(deliveryTotals(students).total,12);
+});
+
 test('empty class has zero totals for all nine variants', () => {
   const students=studentsFor([order(2,'Anna','K1')],'AKB');
   assert.deepEqual(students,[]); const totals=deliveryTotals(students);
