@@ -18,6 +18,8 @@ const http = require('node:http');
   const browser = await chromium.launch({channel:'msedge',headless:true});
   try {
     const page = await browser.newPage({viewport:{width:1400,height:1000},acceptDownloads:true});
+    // Deze test isoleert de Excelbewerkingen van Firebase.
+    await page.route('**/auth-guard.js',r=>r.fulfill({contentType:'text/javascript',body:'export async function requireAdmin(){document.documentElement.classList.remove("auth-controleren")}'}));
     await page.route('**/excel-manual-cloud.mjs',route=>route.fulfill({contentType:'text/javascript',body:`
       export async function loadManual(year){return JSON.parse(localStorage.getItem('test_manual_'+year)||'[]');}
       export async function saveManual(year,order){const orders=await loadManual(year);if(!orders.some(o=>o.id===order.id))orders.push(order);localStorage.setItem('test_manual_'+year,JSON.stringify(orders));return orders;}

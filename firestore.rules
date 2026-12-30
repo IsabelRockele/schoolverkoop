@@ -2,7 +2,22 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function isBeheerder() {
-      return request.auth != null;
+      // Alleen vaste accounts. Een nieuw account met hetzelfde adres erft geen rechten.
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'custom'
+        && request.auth.token.get('verkoopTot', 0) is number
+        && request.time.toMillis() < request.auth.token.verkoopTot
+        && request.auth.token.verkoopTot <= request.time.toMillis() + 600000
+        && request.auth.uid in [
+        'ZLvjFI27wJMkY2MkxIj9omALRyk1',
+        'uPqrtyI76kgNxMn0Ik6btQZwENP2',
+        'verkoop_b1cc464d-c7f9-4521-a2c3-6fa7a574545e' // gereserveerd voor de zorgcoördinator
+      ];
+    }
+
+    // De aanmeldpagina controleert hier haar toegang zonder verkoopgegevens te lezen.
+    match /beheercontrole/status {
+      allow get: if isBeheerder();
     }
 
     match /producten/{document} {

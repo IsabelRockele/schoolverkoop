@@ -1,3 +1,4 @@
+import { requireAdmin } from "./auth-guard.js";
 import {manualOrder,combineOrders,mollieOrderCount,suggestedPrices,orderSignature} from './excel-manual.mjs';
 import { createStudentPdf } from './excel-student-pdf.mjs?v=20261118-compact';
 import { PRODUCTS, readOrders, summarize, money, quantity, columnName } from './excel-import.mjs';
@@ -5,6 +6,7 @@ import { priceYear, decodePrices, encodePrices, cachedPrices, cachePrices } from
 import { DELIVERY_GROUPS, DELIVERY_KEYS, studentsFor, deliveryTotals } from './excel-distribution.mjs?v=20261209-leerkracht';
 import { profitDetails } from './excel-profit.mjs?v=20261118-eenvoudig';
 import { supplierSections, supplierTotal, supplierRows as supplierTableRows, supplierTotalRow, SUPPLIER_HEADERS, downloadSupplierPdf } from './excel-suppliers.mjs';
+await requireAdmin();
 const $ = id => document.getElementById(id);
 const euro = cents => cents == null ? 'Nog in te vullen' : new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
