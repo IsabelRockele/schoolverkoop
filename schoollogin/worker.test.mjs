@@ -16,6 +16,7 @@ async function proef(i,{claims={},pas={},status=200,lookup=200,origin='https://i
  const id='demo.'+Buffer.from(JSON.stringify(t)).toString('base64url')+'.demo';
  const real=globalThis.fetch;
  globalThis.fetch=async (url,options)=>{
+   assert.equal(options.redirect,'manual');
    if(url.includes('accounts:lookup')){
      assert.equal(JSON.parse(options.body).idToken,id);
      return Response.json({users:[{email,emailVerified:true,localId:uid,disabled}]},{status:lookup});
@@ -40,7 +41,7 @@ for(const [i,rol] of rollen.entries())test(rol+' krijgt uitsluitend de eigen ver
 });
 test('Enkel aangeduide personen met een actuele schoolaanmelding',async()=>{
  assert.equal((await proef(3)).status,403);
- for(const opties of [{claims:{email_verified:false}},{claims:{exp:1}},{claims:{firebase:{sign_in_provider:'password'}}},
+ for(const opties of [{lookup:302},{status:307},{claims:{email_verified:false}},{claims:{exp:1}},{claims:{firebase:{sign_in_provider:'password'}}},
    {pas:{rol:{stringValue:'directie'}}},{pas:{actief:{booleanValue:false}}},{pas:{tot:{timestampValue:'2020-01-01T00:00:00Z'}}},
    {disabled:true},{lookup:400},{status:403},{origin:'https://voorbeeld.invalid'}]){
     assert.equal((await proef(0,opties)).status,403);

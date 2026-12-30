@@ -8,7 +8,7 @@ const base64 = data => btoa(String.fromCharCode(...new Uint8Array(data)))
 const deel = obj => base64(enc.encode(JSON.stringify(obj)));
 function vereist(ok) { if (!ok) throw new Error('geweigerd'); }
 async function lees(url, opties) {
-  const r = await fetch(url,{...opties,redirect:'error',signal:AbortSignal.timeout(8000)});
+  const r = await fetch(url,{...opties,redirect:'manual',signal:AbortSignal.timeout(8000)});
   if (r.status === 429 || r.status >= 500) throw new Error('verbinding');
   vereist(r.ok);
   return r.json();
